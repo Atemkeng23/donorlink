@@ -1,5 +1,6 @@
 # DonorLink
 
+[![CI](https://github.com/Atemkeng23/donorlink/actions/workflows/ci.yml/badge.svg)](https://github.com/Atemkeng23/donorlink/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 
@@ -22,7 +23,7 @@ Donors are **pseudonymous**: the API stores a random code, a blood type and the 
 | Step | Content | State |
 |---|---|---|
 | 1 | API, tests, Docker image, local stack with PostgreSQL | Done |
-| 2 | CI: lint, tests, Trivy, image published to GHCR, SBOM | Planned |
+| 2 | CI: lint, tests, Trivy, image published to GHCR, signed, with an SBOM | Done |
 | 3 | Helm chart: probes, autoscaling, NetworkPolicy, PostgreSQL | Planned |
 | 4 | Terraform: AKS cluster on Azure with remote state and OIDC | Planned |
 | 5 | Deployment to AKS from GitHub Actions, smoke test after deploy | Planned |
@@ -89,6 +90,24 @@ Tests run against SQLite. Production uses PostgreSQL through the same SQLAlchemy
 | `donorlink_appointments_rejected_total` | counter | `reason` |
 
 The stock gauge is read from the database at scrape time, so every replica reports the same value: queries use `max by (centre, blood_type)`. Routes are labelled with their template and unknown URLs with `unmatched`, which keeps the number of series bounded.
+
+## CI pipeline
+
+`.github/workflows/ci.yml` runs on every pull request and on every push to `main`, with read-only permissions by default:
+
+| Job | What it does |
+|---|---|
+| Lint and test | `ruff check`, `ruff format --check`, `pytest` with a JUnit report |
+| Build, scan and smoke test | builds the image, fails on any fixable HIGH or CRITICAL vulnerability (Trivy), generates a CycloneDX SBOM, starts the Compose stack with PostgreSQL and runs `scripts/smoke-test.sh` |
+| Publish and sign (only `main`) | pushes `ghcr.io/atemkeng23/donorlink:<short SHA>`, signs the digest with cosign (keyless, Sigstore) and attaches the SBOM as an attestation |
+
+Images are tagged with the commit SHA, never `latest`, so a deployment always names the exact code it runs. Every action is pinned to a commit SHA, and Dependabot proposes updates for pip, GitHub Actions and the base image.
+
+Verify an image:
+
+```bash
+cosign verify ghcr.io/atemkeng23/donorlink:<tag>   --certificate-identity-regexp 'https://github.com/Atemkeng23/donorlink/'   --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
 
 ## Security
 
