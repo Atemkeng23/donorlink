@@ -13,3 +13,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests (pytest, SQLite) and ruff lint.
 - Docker image running as a non-root user, base image pinned by digest.
 - Docker Compose stack with PostgreSQL and an end-to-end smoke test script.
+- CI on GitHub Actions: lint, tests, Trivy scan, SBOM, smoke test with PostgreSQL, image published to GHCR and signed with cosign.
+- Dependabot for pip, GitHub Actions and Docker.
