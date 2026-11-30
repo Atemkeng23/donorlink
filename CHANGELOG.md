@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- API for blood donation centres: centres, pseudonymous donors, appointments with the minimum interval between donations, donations and stock per blood type with `low` and `critical` levels.
+- Prometheus metrics: HTTP requests and latency, stock per centre and blood type, donations, issued units, bookings.
+- Tests (pytest, SQLite) and ruff lint.
+- Docker image running as a non-root user, base image pinned by digest.
+- Docker Compose stack with PostgreSQL and an end-to-end smoke test script.

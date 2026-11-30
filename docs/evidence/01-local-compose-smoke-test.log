@@ -1,0 +1,11 @@
+Smoke test against http://127.0.0.1:8000
+ok   GET /ready (200)
+ok   create centre (201)
+ok   create donor (201)
+ok   first donation (201)
+ok   stock after donation (1)
+ok   second donation same day refused (409)
+ok   issue more than the stock refused (409)
+ok   issue one unit (200)
+ok   stock metric exposed
+Smoke test passed
