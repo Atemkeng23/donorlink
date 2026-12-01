@@ -1,0 +1,12 @@
+apiVersion: v2
+name: donorlink
+description: DonorLink API and its PostgreSQL database
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/Atemkeng23/donorlink
+sources:
+  - https://github.com/Atemkeng23/donorlink
+maintainers:
+  - name: Franck Atemkeng
+    url: https://github.com/Atemkeng23

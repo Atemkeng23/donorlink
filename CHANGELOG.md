@@ -15,3 +15,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker Compose stack with PostgreSQL and an end-to-end smoke test script.
 - CI on GitHub Actions: lint, tests, Trivy scan, SBOM, smoke test with PostgreSQL, image published to GHCR and signed with cosign.
 - Dependabot for pip, GitHub Actions and Docker.
+- Helm chart: API with probes, HPA and PodDisruptionBudget, PostgreSQL StatefulSet, NetworkPolicies, ServiceMonitor and PrometheusRule.
+- Prometheus rules: SLO recording rules, availability, error rate, latency and blood stock alerts, each with a runbook section.
+- CI validation of the chart (helm lint, kubeconform) and of the rules (promtool).

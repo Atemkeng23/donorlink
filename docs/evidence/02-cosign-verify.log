@@ -1,0 +1,8 @@
+$ cosign verify ghcr.io/atemkeng23/donorlink:157af59 --certificate-identity-regexp https://github.com/Atemkeng23/donorlink/ --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+
+Verification for ghcr.io/atemkeng23/donorlink:157af59 --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The code-signing certificate was verified using trusted certificate authority certificates

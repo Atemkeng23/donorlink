@@ -1,0 +1,73 @@
+# Prometheus rules for DonorLink. Plain rule file, so CI checks it with promtool;
+# the chart wraps it in a PrometheusRule. Release name and namespace: donorlink.
+groups:
+  - name: donorlink-slo.recording
+    interval: 30s
+    rules:
+      - record: donorlink:http_requests:rate5m
+        expr: sum(rate(http_requests_total{job="donorlink-api"}[5m]))
+      # No 5xx series at all means 0 errors, not "no data".
+      - record: donorlink:http_5xx:ratio_rate5m
+        expr: |
+          (sum(rate(http_requests_total{job="donorlink-api", status=~"5.."}[5m])) or vector(0))
+          /
+          sum(rate(http_requests_total{job="donorlink-api"}[5m]))
+      - record: donorlink:latency_under_500ms:ratio_rate5m
+        expr: |
+          sum(rate(http_request_duration_seconds_bucket{job="donorlink-api", le="0.5"}[5m]))
+          /
+          sum(rate(http_request_duration_seconds_count{job="donorlink-api"}[5m]))
+      - record: donorlink:stock_units:max
+        expr: max by (centre, blood_type) (donorlink_stock_units{job="donorlink-api"})
+
+  - name: donorlink-availability
+    rules:
+      - alert: DonorLinkApiDown
+        expr: sum(up{job="donorlink-api"}) == 0 or absent(up{job="donorlink-api"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: DonorLink API has no healthy target
+          description: Prometheus cannot scrape any DonorLink API pod. Donors cannot book and stock is not visible.
+          runbook_url: https://github.com/Atemkeng23/donorlink/blob/main/docs/runbook.md#donorlinkapidown
+      - alert: DonorLinkHighErrorRate
+        expr: donorlink:http_5xx:ratio_rate5m > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: More than 5% of DonorLink requests fail
+          description: 'Server error ratio is {{ $value | humanizePercentage }} over 5 minutes.'
+          runbook_url: https://github.com/Atemkeng23/donorlink/blob/main/docs/runbook.md#donorlinkhigherrorrate
+      - alert: DonorLinkHighLatency
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="donorlink-api"}[5m]))) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: DonorLink p95 latency above 500 ms
+          description: 'p95 latency is {{ $value | humanizeDuration }}.'
+          runbook_url: https://github.com/Atemkeng23/donorlink/blob/main/docs/runbook.md#donorlinkhighlatency
+
+  - name: donorlink-business
+    rules:
+      - alert: DonorLinkStockCritical
+        expr: donorlink:stock_units:max <= 3
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Blood stock critical: {{ $labels.blood_type }} at {{ $labels.centre }}'
+          description: 'Only {{ $value }} unit(s) left. Call donors with this blood type.'
+          runbook_url: https://github.com/Atemkeng23/donorlink/blob/main/docs/runbook.md#donorlinkstockcritical
+      - alert: DonorLinkStockLow
+        expr: donorlink:stock_units:max <= 10 and donorlink:stock_units:max > 3
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Blood stock low: {{ $labels.blood_type }} at {{ $labels.centre }}'
+          description: '{{ $value }} unit(s) left.'
+          runbook_url: https://github.com/Atemkeng23/donorlink/blob/main/docs/runbook.md#donorlinkstocklow
