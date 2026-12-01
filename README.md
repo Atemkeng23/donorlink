@@ -82,16 +82,141 @@ Checks made on the cluster before destroying it:
 - NetworkPolicy enforced by Cilium: from another namespace the API answers, the database is **blocked**; from the API pod the database answers;
 - both API pods scraped, 9 rules loaded, `DonorLinkStockCritical` firing for 29 centre and blood type pairs.
 
-## Run it locally
+## Step-by-step guide
+
+The whole project can be reproduced with the steps below. Steps 1 to 3 cost nothing and run on a laptop; steps 4 to 7 create real Azure resources (about 0.25 to 0.30 € per hour) and end with their destruction.
+
+### 0. Prerequisites
+
+| Tool | Used for | Version used |
+|---|---|---|
+| Git, Docker Desktop | code, images, Compose | Docker 29 |
+| Python | development and demo data | 3.12 |
+| kind, kubectl, Helm | local Kubernetes | kind 0.33, kubectl 1.36, Helm 4.3 |
+| Azure CLI, Terraform, kubelogin | Azure deployment | Terraform 1.17, kubelogin 0.2.22 |
+| An Azure subscription with 4 vCPUs of quota, a GitHub account | cloud and CI/CD | |
+
+The commands below are written for PowerShell; the `.sh` scripts run in Git Bash on Windows or in any Linux/macOS shell.
 
 ```powershell
-Copy-Item .env.example .env      # then set your own POSTGRES_PASSWORD
-docker compose up -d --build
-bash scripts/smoke-test.sh http://127.0.0.1:8000
-python scripts/demo-data.py http://127.0.0.1:8000
+git clone https://github.com/Atemkeng23/donorlink.git
+cd donorlink
 ```
 
-The smoke test creates a centre, a donor and a donation, then checks the business rules and the metrics. It only needs bash, curl and sed, so the same script runs in CI, in Jenkins, after each deployment and on a workstation. Interactive API documentation: `http://127.0.0.1:8000/docs`.
+### 1. Develop and test
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements-dev.txt
+.venv\Scripts\ruff check .
+.venv\Scripts\ruff format --check .
+.venv\Scripts\python -m pytest -v          # 18 tests, SQLite
+```
+
+### 2. Run the stack with Docker Compose
+
+```powershell
+Copy-Item .env.example .env                # then put your own POSTGRES_PASSWORD in .env
+docker compose up -d --build               # API on http://127.0.0.1:8000, PostgreSQL 17
+bash scripts/smoke-test.sh http://127.0.0.1:8000
+python scripts/demo-data.py http://127.0.0.1:8000
+start http://127.0.0.1:8000/docs           # interactive API documentation
+docker compose down -v                     # stop and delete the data
+```
+
+The smoke test creates a centre, a donor and a donation, then checks the business rules and the metrics. It only needs bash, curl and sed, so the same script runs in CI, in Jenkins, after each deployment and on a workstation.
+
+### 3. Deploy on a local Kubernetes cluster (kind)
+
+```powershell
+kind create cluster --name donorlink
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack `
+  --namespace monitoring --create-namespace --version 94.2.2 -f monitoring/values-aks.yaml --wait --timeout 15m
+kubectl create namespace donorlink
+kubectl -n donorlink create secret generic donorlink-db --from-literal=password=$(python -c "import secrets; print(secrets.token_hex(16))")
+helm upgrade --install donorlink deploy/helm/donorlink -n donorlink --set image.tag=<short SHA> --wait
+kubectl -n donorlink port-forward svc/donorlink-api 18000:80        # in a second terminal
+bash scripts/smoke-test.sh http://127.0.0.1:18000
+python scripts/demo-data.py http://127.0.0.1:18000
+```
+
+`<short SHA>` is any tag published by CI on `main`, for example the first 7 characters of the latest commit of `main`. The chart refuses to render without it, so `latest` can never be deployed. kind's default network plugin doesn't enforce NetworkPolicies; AKS with Cilium does.
+
+### 4. One-time GitHub setup
+
+1. **Settings > Environments > New environment** `production`, then **Deployment branches and tags: Selected branches** with the rule `main`.
+2. In that environment, add these **variables** (none of them is a secret):
+
+| Variable | Value |
+|---|---|
+| `AZURE_CLIENT_ID` | `terraform output -raw deployer_client_id` (after step 5; it changes after every `terraform apply`) |
+| `AZURE_TENANT_ID` | `terraform output -raw tenant_id` |
+| `AZURE_SUBSCRIPTION_ID` | `terraform output -raw subscription_id` |
+| `AKS_RESOURCE_GROUP` | `rg-donorlink-prod` |
+| `AKS_CLUSTER_NAME` | `aks-donorlink-prod` |
+| `ALLOWED_CIDRS` | your public IP as `x.x.x.x/32` (comma separated if several) |
+
+3. After the first CI run on `main`, make the package `ghcr.io/atemkeng23/donorlink` public (**Package settings > Change visibility**) so that AKS can pull it without credentials.
+4. If you fork the project, update `github_oidc_repository` in `infra/terraform/variables.tf`: GitHub signs tokens with `owner@owner_id/repo@repo_id`, visible in the error message of a first failed login.
+
+### 5. Create the Azure infrastructure
+
+```powershell
+az login
+$env:ARM_SUBSCRIPTION_ID = az account show --query id -o tsv
+cd infra/terraform
+terraform init
+terraform plan -out tfplan                 # 7 to add
+terraform apply tfplan                     # about 7 minutes
+terraform output                           # values for step 4
+cd ../..
+bash scripts/bootstrap-aks.sh              # kubeconfig (Entra ID), kube-prometheus-stack, namespace
+```
+
+Install kubelogin from its [GitHub releases](https://github.com/Azure/kubelogin/releases) or with `winget install --id Microsoft.Azure.Kubelogin`.
+
+### 6. Deploy from GitHub Actions and demonstrate
+
+1. **Actions > Deploy > Run workflow** on `main`, with the image tag to deploy (short SHA). The run verifies the cosign signature, logs in with OIDC, runs `helm upgrade --rollback-on-failure` and the smoke test.
+2. Use the application through the load balancer (only from the IPs of `ALLOWED_CIDRS`):
+
+```powershell
+$ip = kubectl -n donorlink get svc donorlink-api -o jsonpath="{.status.loadBalancer.ingress[0].ip}"
+bash scripts/smoke-test.sh http://$ip
+python scripts/demo-data.py http://$ip
+```
+
+3. Open Grafana and Prometheus:
+
+```powershell
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 13000:80
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 19090:9090
+$s = kubectl get secret -n monitoring -l app.kubernetes.io/component=admin-secret -o jsonpath="{.items[0].data.admin-password}"
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s))   # Grafana password, user admin
+```
+
+Grafana: http://127.0.0.1:13000/d/donorlink. Prometheus alerts: http://127.0.0.1:19090/alerts. The stock alerts fire after 5 minutes for every blood type at 3 units or fewer.
+
+To deploy automatically after every green CI on `main`, set the repository variable `DEPLOY_ENABLED` to `true`; set it back to `false` before destroying the cluster.
+
+### 7. Destroy everything
+
+```powershell
+cd infra/terraform
+terraform destroy                          # 7 destroyed, about 5 minutes
+az group list --query "[].name" -o tsv     # rg-donorlink-prod must be gone
+```
+
+Only `rg-tfstate` (the state file) stays. Do it right after the demo: a forgotten cluster keeps costing money.
+
+### 8. Run the pipeline in Jenkins (optional)
+
+With the lab [jenkins-docker-setup](https://github.com/Atemkeng23/jenkins-docker-setup) running on http://127.0.0.1:8081:
+
+1. **New Item** `donorlink`, type **Pipeline**.
+2. **Pipeline script from SCM**, Git, `https://github.com/Atemkeng23/donorlink.git`, branch `*/main`, script path `Jenkinsfile`.
+3. **Build Now**: lint and tests, chart and rules validation, image build, Trivy, smoke test with PostgreSQL.
 
 ## API
 
