@@ -7,10 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- Labelled counters (donations, issued units, refused bookings) start at 0, so `increase()` counts the first events. Found on AKS: the donation panels stayed flat after the first data load.
-- 5xx ratio panel: soft maximum of 10% on the axis instead of an automatic scale up to 10000%.
-- OIDC: the federated credential uses GitHub's immutable subject (owner and repository IDs).
+## [1.0.0] - 2026-12-01
 
 ### Added
 - API for blood donation centres: centres, pseudonymous donors, appointments with the minimum interval between donations, donations and stock per blood type with `low` and `critical` levels.
@@ -27,3 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deploy workflow: signature verification, OIDC login, Helm upgrade with automatic rollback, smoke test after each deployment.
 - Grafana dashboard for blood supply and service health, shipped with the chart.
 - Platform bootstrap script for AKS (kube-prometheus-stack) and a demo data loader.
+- Jenkinsfile with the same quality gates for the local Jenkins lab; the smoke test only needs bash, curl and sed.
+- First real deployment on AKS from GitHub Actions, with screenshots and evidence logs, followed by `terraform destroy`.
+
+### Fixed
+- Labelled counters (donations, issued units, refused bookings) start at 0, so `increase()` counts the first events. Found on AKS: the donation panels stayed flat after the first data load.
+- 5xx ratio panel: soft maximum of 10% on the axis instead of an automatic scale up to 10000%.
+- OIDC: the federated credential uses GitHub's immutable subject (owner and repository IDs).
+
+[Unreleased]: https://github.com/Atemkeng23/donorlink/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Atemkeng23/donorlink/releases/tag/v1.0.0
