@@ -25,7 +25,7 @@ Donors are **pseudonymous**: the API stores a random code, a blood type and the 
 | 1 | API, tests, Docker image, local stack with PostgreSQL | Done |
 | 2 | CI: lint, tests, Trivy, image published to GHCR, signed, with an SBOM | Done |
 | 3 | Helm chart: probes, autoscaling, NetworkPolicy, PostgreSQL, alert rules | Done |
-| 4 | Terraform: AKS cluster on Azure with remote state and OIDC | Planned |
+| 4 | Terraform: AKS cluster on Azure with remote state and OIDC | Done |
 | 5 | Deployment to AKS from GitHub Actions, smoke test after deploy | Planned |
 | 6 | Observability: dashboards, SLOs, stock and error alerts | Planned |
 | 7 | Jenkins pipeline | Planned |
@@ -129,6 +129,31 @@ Tested on kind: smoke test passed, both API pods scraped by Prometheus, 9 rules 
 | `DonorLinkStockLow` | 4 to 10 units for 15 min | warning |
 
 Each alert links to its section of the [runbook](docs/runbook.md).
+
+## Infrastructure (Terraform)
+
+`infra/terraform` creates the Azure side, with its state in the existing `rg-tfstate` storage account (Entra ID access, no storage key):
+
+| Resource | Why |
+|---|---|
+| Resource group `rg-donorlink-prod` | everything of the project, deleted in one `terraform destroy` |
+| AKS `aks-donorlink-prod` | Free tier, 2 nodes `Standard_B2s_v2` (the subscription allows 4 vCPUs), Azure CNI overlay with Cilium so the NetworkPolicies are enforced |
+| Entra ID only | local admin account disabled, Kubernetes RBAC through Azure roles |
+| Managed identity `id-donorlink-prod-deployer` | used by the deploy workflow through OIDC; the federated credential only trusts jobs of this repository in the `production` environment |
+| Role assignments | operator: cluster admin; deploy identity: read the kubeconfig and administer the `donorlink` namespace, nothing else |
+
+CI (`.github/workflows/terraform.yml`) checks `terraform fmt`, `terraform validate` and scans the code with Trivy. One finding is accepted and documented in `infra/terraform/.trivyignore`: the API server accepts any source IP, because GitHub-hosted runners have changing IPs. Access still needs an Entra ID token. A long-lived production cluster would be private, with a self-hosted runner.
+
+Automatic upgrades are off on purpose: an upgrade needs a surge node, and the quota is fully used. The cluster only lives for the demo.
+
+```powershell
+cd infra/terraform
+terraform init
+terraform plan -out tfplan     # 7 resources to add
+terraform apply tfplan
+# ... demo ...
+terraform destroy
+```
 
 ## CI pipeline
 
