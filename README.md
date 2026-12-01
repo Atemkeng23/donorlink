@@ -150,7 +150,40 @@ One-time platform setup after `terraform apply`, by the operator: `bash scripts/
 
 ## Infrastructure (Terraform)
 
-`infra/terraform` keeps its state in the existing `rg-tfstate` storage account (Entra ID access, no storage key):
+`infra/terraform` keeps its state in the existing `rg-tfstate` storage account (Entra ID access, no storage key).
+
+```mermaid
+flowchart TB
+  dev([Operator<br/>az login + terraform]) -->|plan / apply / destroy| tf
+  gh([GitHub Actions<br/>environment production]) -->|OIDC token| fic
+
+  subgraph sub["Azure subscription, Sweden Central"]
+    subgraph state["rg-tfstate (kept)"]
+      tf[(Storage account<br/>donorlink.terraform.tfstate)]
+    end
+
+    subgraph rg["rg-donorlink-prod (created and destroyed by Terraform)"]
+      aks["AKS aks-donorlink-prod<br/>Free tier, Kubernetes 1.36<br/>Entra ID only, Azure RBAC<br/>Azure CNI overlay + Cilium"]
+      id["Managed identity<br/>id-donorlink-prod-deployer"]
+      fic["Federated credential<br/>repo:owner@id/donorlink@id:environment:production"]
+      fic --- id
+    end
+
+    subgraph mc["Node resource group (managed by AKS)"]
+      vmss["Node pool system<br/>2 x Standard_B2s_v2"]
+      lb["Standard load balancer<br/>+ public IP, allowed CIDRs only"]
+      disk[("Managed disk 2 Gi<br/>PostgreSQL volume")]
+    end
+  end
+
+  aks --> vmss
+  aks --> lb
+  aks --> disk
+  id -->|Cluster User + RBAC Admin<br/>on namespace donorlink| aks
+  dev -->|RBAC Cluster Admin| aks
+  users([Centre staff]) --> lb
+```
+
 
 | Resource | Why |
 |---|---|
