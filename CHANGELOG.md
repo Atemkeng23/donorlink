@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-01
+
+Documentation only: the application, the chart and the infrastructure are unchanged since 1.0.0.
+
+### Added
+- Step-by-step guide in the README: prerequisites, tests, Docker Compose, kind, one-time GitHub setup, Azure apply, deployment and demo, destroy, Jenkins.
+- Infrastructure diagram of the Azure resources created by Terraform.
+- Screenshot of the first DonorLink build in Jenkins.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added
@@ -32,5 +41,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 5xx ratio panel: soft maximum of 10% on the axis instead of an automatic scale up to 10000%.
 - OIDC: the federated credential uses GitHub's immutable subject (owner and repository IDs).
 
-[Unreleased]: https://github.com/Atemkeng23/donorlink/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Atemkeng23/donorlink/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/Atemkeng23/donorlink/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Atemkeng23/donorlink/releases/tag/v1.0.0
