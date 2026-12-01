@@ -6,7 +6,8 @@ set -euo pipefail
 
 BASE="${1:?usage: smoke-test.sh BASE_URL}"
 CENTRE="SMOKE-$(date +%s)"
-json() { python3 -c "import sys, json; print(json.load(sys.stdin)$1)"; }
+# Needs only bash, curl and sed, so it runs on CI runners, in Jenkins and on any workstation.
+field() { sed -nE "s/.*\"$1\": ?\"?([^\",}]*)\"?.*/\1/p"; }
 post() { curl -s -o /tmp/smoke-body -w '%{http_code}' -X POST "$BASE$1" -H 'content-type: application/json' -d "$2"; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($2)"; else echo "FAIL $1: expected $3, got $2"; cat /tmp/smoke-body; exit 1; fi; }
 
@@ -20,10 +21,10 @@ check "GET /ready" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/ready")" 200
 
 check "create centre" "$(post /centres "{\"code\":\"$CENTRE\",\"name\":\"Smoke test centre\",\"city\":\"Milan\"}")" 201
 check "create donor" "$(post /donors '{"blood_type":"O-"}')" 201
-DONOR=$(json "['code']" < /tmp/smoke-body)
+DONOR=$(field code < /tmp/smoke-body)
 
 check "first donation" "$(post /donations "{\"donor_code\":\"$DONOR\",\"centre_code\":\"$CENTRE\"}")" 201
-check "stock after donation" "$(json "['units']" < /tmp/smoke-body)" 1
+check "stock after donation" "$(field units < /tmp/smoke-body)" 1
 check "second donation same day refused" "$(post /donations "{\"donor_code\":\"$DONOR\",\"centre_code\":\"$CENTRE\"}")" 409
 check "issue more than the stock refused" "$(post /stock/issue "{\"centre_code\":\"$CENTRE\",\"blood_type\":\"O-\",\"units\":2}")" 409
 check "issue one unit" "$(post /stock/issue "{\"centre_code\":\"$CENTRE\",\"blood_type\":\"O-\",\"units\":1}")" 200
