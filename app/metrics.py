@@ -14,7 +14,7 @@ from prometheus_client.core import GaugeMetricFamily
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Centre, Stock
+from app.models import BloodType, Centre, Stock
 
 log = logging.getLogger("donorlink.metrics")
 
@@ -33,6 +33,14 @@ APPOINTMENTS = Counter("donorlink_appointments_booked_total", "Appointments book
 APPOINTMENTS_REJECTED = Counter(
     "donorlink_appointments_rejected_total", "Bookings refused", ["reason"]
 )
+
+# Create every labelled series at 0 when the process starts. Otherwise a series appears with
+# its first value already counted, and increase() or rate() never see that first event.
+for _blood_type in BloodType:
+    DONATIONS.labels(_blood_type.value)
+    UNITS_ISSUED.labels(_blood_type.value)
+for _reason in ("past_date", "not_eligible"):
+    APPOINTMENTS_REJECTED.labels(_reason)
 
 
 class StockCollector:

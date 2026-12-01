@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Labelled counters (donations, issued units, refused bookings) start at 0, so `increase()` counts the first events. Found on AKS: the donation panels stayed flat after the first data load.
+- 5xx ratio panel: soft maximum of 10% on the axis instead of an automatic scale up to 10000%.
+- OIDC: the federated credential uses GitHub's immutable subject (owner and repository IDs).
+
 ### Added
 - API for blood donation centres: centres, pseudonymous donors, appointments with the minimum interval between donations, donations and stock per blood type with `low` and `critical` levels.
 - Prometheus metrics: HTTP requests and latency, stock per centre and blood type, donations, issued units, bookings.
