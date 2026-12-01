@@ -27,8 +27,18 @@ variable "node_count" {
   }
 }
 
+variable "github_oidc_repository" {
+  description = <<-EOT
+    Repository part of the GitHub OIDC subject, in the immutable form owner@owner_id/name@repo_id.
+    GitHub now signs tokens with numeric IDs, so a renamed (or re-created) account or repository
+    can never match this credential.
+  EOT
+  type        = string
+  default     = "Atemkeng23@82878042/donorlink@1478583508"
+}
+
 variable "github_repository" {
-  description = "Repository allowed to deploy through OIDC (owner/name)."
+  description = "Repository name (owner/name), used in tags."
   type        = string
   default     = "Atemkeng23/donorlink"
 }
