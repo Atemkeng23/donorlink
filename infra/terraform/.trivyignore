@@ -1,0 +1,6 @@
+# AZU-0041: the AKS API server accepts any source IP.
+# Why accepted: the deploy workflow runs on GitHub-hosted runners, whose IPs change on every run.
+# Mitigations: local accounts are disabled, every call needs an Entra ID token, and Azure RBAC
+# limits the deploy identity to the "donorlink" namespace. The cluster is destroyed after the demo.
+# Production fix: private cluster (or authorized IP ranges) with a self-hosted runner in the VNet.
+AZU-0041

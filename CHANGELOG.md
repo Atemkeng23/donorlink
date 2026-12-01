@@ -18,3 +18,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Helm chart: API with probes, HPA and PodDisruptionBudget, PostgreSQL StatefulSet, NetworkPolicies, ServiceMonitor and PrometheusRule.
 - Prometheus rules: SLO recording rules, availability, error rate, latency and blood stock alerts, each with a runbook section.
 - CI validation of the chart (helm lint, kubeconform) and of the rules (promtool).
+- Terraform for Azure: AKS with Entra ID only and Cilium network policies, deploy identity federated with GitHub OIDC, least-privilege role assignments, remote state. CI runs fmt, validate and a Trivy scan.
