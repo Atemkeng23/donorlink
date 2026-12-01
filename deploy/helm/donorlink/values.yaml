@@ -1,0 +1,72 @@
+# Default values for DonorLink. Environment files (values-*.yaml) override them.
+
+image:
+  repository: ghcr.io/atemkeng23/donorlink
+  # Always a commit SHA tag, set by the deployment (--set image.tag=...). Never latest.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+config:
+  minDaysBetweenDonations: 56
+  lowStockUnits: 10
+  criticalStockUnits: 3
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+service:
+  # ClusterIP locally; LoadBalancer on AKS, restricted to the allowed source ranges.
+  type: ClusterIP
+  port: 80
+  loadBalancerSourceRanges: []
+
+networkPolicy:
+  enabled: true
+  # Namespace allowed to scrape /metrics.
+  monitoringNamespace: monitoring
+
+database:
+  # Secret created outside of Git (deployment script or workflow), key "password".
+  existingSecret: donorlink-db
+  name: donorlink
+  user: donorlink
+  image:
+    repository: postgres
+    # postgres:17.12-alpine, pinned by digest
+    tag: 17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+  storage: 1Gi
+  storageClassName: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+monitoring:
+  # Requires the Prometheus Operator CRDs (kube-prometheus-stack).
+  serviceMonitor:
+    enabled: true
+    interval: 15s
+    # Label matched by the Prometheus of kube-prometheus-stack.
+    release: kube-prometheus-stack
+  prometheusRule:
+    enabled: true

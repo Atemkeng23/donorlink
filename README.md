@@ -24,7 +24,7 @@ Donors are **pseudonymous**: the API stores a random code, a blood type and the 
 |---|---|---|
 | 1 | API, tests, Docker image, local stack with PostgreSQL | Done |
 | 2 | CI: lint, tests, Trivy, image published to GHCR, signed, with an SBOM | Done |
-| 3 | Helm chart: probes, autoscaling, NetworkPolicy, PostgreSQL | Planned |
+| 3 | Helm chart: probes, autoscaling, NetworkPolicy, PostgreSQL, alert rules | Done |
 | 4 | Terraform: AKS cluster on Azure with remote state and OIDC | Planned |
 | 5 | Deployment to AKS from GitHub Actions, smoke test after deploy | Planned |
 | 6 | Observability: dashboards, SLOs, stock and error alerts | Planned |
@@ -91,6 +91,45 @@ Tests run against SQLite. Production uses PostgreSQL through the same SQLAlchemy
 
 The stock gauge is read from the database at scrape time, so every replica reports the same value: queries use `max by (centre, blood_type)`. Routes are labelled with their template and unknown URLs with `unmatched`, which keeps the number of series bounded.
 
+## Kubernetes
+
+The Helm chart in `deploy/helm/donorlink` installs the whole application:
+
+| Object | Details |
+|---|---|
+| API `Deployment` | 2 replicas minimum, rolling update with `maxUnavailable: 0`, startup, liveness (`/health`) and readiness (`/ready`, checks the database) probes |
+| `HorizontalPodAutoscaler` | 2 to 4 replicas at 70% CPU |
+| `PodDisruptionBudget` | at least 1 API pod during node maintenance |
+| PostgreSQL `StatefulSet` | image pinned by digest, persistent volume, runs as the `postgres` user |
+| `NetworkPolicy` | default deny; the database only accepts the API pods on port 5432 |
+| `ServiceMonitor`, `PrometheusRule` | scraping every 15 s, SLO recording rules and alerts (see below) |
+
+Every container runs as non-root with a read-only root filesystem, no Linux capabilities, the `RuntimeDefault` seccomp profile and no service account token. The chart refuses to render without `image.tag`, so nothing can be deployed with `latest`. The database password lives in a Kubernetes Secret created at deploy time, never in Git.
+
+Local install on a kind cluster with kube-prometheus-stack:
+
+```bash
+kubectl create namespace donorlink
+kubectl -n donorlink create secret generic donorlink-db --from-literal=password="$(openssl rand -hex 16)"
+helm upgrade --install donorlink deploy/helm/donorlink -n donorlink --set image.tag=<short SHA> --wait
+kubectl -n donorlink port-forward svc/donorlink-api 18000:80
+bash scripts/smoke-test.sh http://127.0.0.1:18000
+```
+
+Tested on kind: smoke test passed, both API pods scraped by Prometheus, 9 rules loaded, and `DonorLinkStockCritical` went pending for the test centre that had no stock ([log](docs/evidence/03-kind-helm-smoke-test.log)).
+
+## Alerts
+
+| Alert | Condition | Severity |
+|---|---|---|
+| `DonorLinkApiDown` | no API target up for 2 min | critical |
+| `DonorLinkHighErrorRate` | 5xx ratio above 5% for 5 min | critical |
+| `DonorLinkHighLatency` | p95 above 500 ms for 10 min | warning |
+| `DonorLinkStockCritical` | 3 units or fewer of a blood type for 5 min | critical |
+| `DonorLinkStockLow` | 4 to 10 units for 15 min | warning |
+
+Each alert links to its section of the [runbook](docs/runbook.md).
+
 ## CI pipeline
 
 `.github/workflows/ci.yml` runs on every pull request and on every push to `main`, with read-only permissions by default:
@@ -98,12 +137,13 @@ The stock gauge is read from the database at scrape time, so every replica repor
 | Job | What it does |
 |---|---|
 | Lint and test | `ruff check`, `ruff format --check`, `pytest` with a JUnit report |
+| Validate Helm chart and Prometheus rules | `helm lint`, kubeconform `-strict` on the rendered chart (CRDs included), `promtool check rules` |
 | Build, scan and smoke test | builds the image, fails on any fixable HIGH or CRITICAL vulnerability (Trivy), generates a CycloneDX SBOM, starts the Compose stack with PostgreSQL and runs `scripts/smoke-test.sh` |
 | Publish and sign (only `main`) | pushes `ghcr.io/atemkeng23/donorlink:<short SHA>`, signs the digest with cosign (keyless, Sigstore) and attaches the SBOM as an attestation |
 
 Images are tagged with the commit SHA, never `latest`, so a deployment always names the exact code it runs. Every action is pinned to a commit SHA, and Dependabot proposes updates for pip, GitHub Actions and the base image.
 
-Verify an image:
+Verify an image (cosign 3 or later, which reads the new bundle format):
 
 ```bash
 cosign verify ghcr.io/atemkeng23/donorlink:<tag>   --certificate-identity-regexp 'https://github.com/Atemkeng23/donorlink/'   --certificate-oidc-issuer https://token.actions.githubusercontent.com

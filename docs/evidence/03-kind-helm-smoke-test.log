@@ -1,0 +1,25 @@
+$ helm upgrade --install donorlink deploy/helm/donorlink -n donorlink --set image.tag=157af59 --wait  (kind cluster)
+STATUS: deployed
+pod/donorlink-api-56c69fb744-qtlxj   1/1   Running
+pod/donorlink-api-56c69fb744-wkrzw   1/1   Running
+pod/donorlink-db-0                   1/1   Running
+
+$ bash scripts/smoke-test.sh http://127.0.0.1:18000  (kubectl port-forward svc/donorlink-api 18000:80)
+Smoke test against http://127.0.0.1:18000
+ok   GET /ready (200)
+ok   create centre (201)
+ok   create donor (201)
+ok   first donation (201)
+ok   stock after donation (1)
+ok   second donation same day refused (409)
+ok   issue more than the stock refused (409)
+ok   issue one unit (200)
+ok   stock metric exposed
+Smoke test passed
+
+Prometheus after one scrape cycle:
+target donorlink-api-56c69fb744-wkrzw: up
+target donorlink-api-56c69fb744-qtlxj: up
+rule groups loaded: donorlink-slo.recording (4), donorlink-availability (3), donorlink-business (2)
+donorlink:stock_units:max series: 8
+DonorLinkStockCritical pending: 8 (test centre created with 0 units of every blood type)

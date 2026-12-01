@@ -47,6 +47,34 @@ jobs:
           name: test-report
           path: report.xml
 
+  manifests:
+    name: Validate Helm chart and Prometheus rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Helm lint
+        run: helm lint deploy/helm/donorlink --set image.tag=ci
+
+      - name: Render the chart (default and AKS values)
+        run: |
+          helm template donorlink deploy/helm/donorlink --set image.tag=ci > rendered-default.yaml
+          helm template donorlink deploy/helm/donorlink -f deploy/helm/values-aks.yaml \
+            --set image.tag=ci > rendered-aks.yaml
+
+      - name: Validate manifests with kubeconform (CRDs included)
+        run: |
+          docker run --rm -v "$PWD:/work:ro" ghcr.io/yannh/kubeconform:v0.6.7 \
+            -strict -summary -kubernetes-version 1.33.0 \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            /work/rendered-default.yaml /work/rendered-aks.yaml
+
+      - name: Check Prometheus rules with promtool
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/helm/donorlink/rules:/rules:ro" \
+            prom/prometheus:v3.5.0 check rules /rules/donorlink-rules.yaml
+
   image:
     name: Build, scan and smoke test the image
     runs-on: ubuntu-latest
@@ -90,7 +118,7 @@ jobs:
   publish:
     name: Publish and sign the image
     runs-on: ubuntu-latest
-    needs: image
+    needs: [image, manifests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: read

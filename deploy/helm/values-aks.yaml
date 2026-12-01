@@ -1,0 +1,14 @@
+# Values for the AKS deployment. The image tag is set by the deploy workflow.
+service:
+  type: LoadBalancer
+  # The public IP only accepts the CIDR ranges passed at deploy time (--set-json).
+  loadBalancerSourceRanges: []
+
+database:
+  storageClassName: managed-csi
+  storage: 2Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 3

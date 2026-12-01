@@ -1,0 +1,29 @@
+{{- if .Values.monitoring.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}-api
+  labels:
+    {{- include "donorlink.labels" . | nindent 4 }}
+    release: {{ .Values.monitoring.serviceMonitor.release }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "donorlink.apiSelector" . | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.monitoring.serviceMonitor.interval }}
+{{- end }}
+{{- if .Values.monitoring.prometheusRule.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-rules
+  labels:
+    {{- include "donorlink.labels" . | nindent 4 }}
+    release: {{ .Values.monitoring.serviceMonitor.release }}
+spec:
+{{ .Files.Get "rules/donorlink-rules.yaml" | indent 2 }}
+{{- end }}
