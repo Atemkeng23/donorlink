@@ -19,3 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Prometheus rules: SLO recording rules, availability, error rate, latency and blood stock alerts, each with a runbook section.
 - CI validation of the chart (helm lint, kubeconform) and of the rules (promtool).
 - Terraform for Azure: AKS with Entra ID only and Cilium network policies, deploy identity federated with GitHub OIDC, least-privilege role assignments, remote state. CI runs fmt, validate and a Trivy scan.
+- Deploy workflow: signature verification, OIDC login, Helm upgrade with automatic rollback, smoke test after each deployment.
+- Grafana dashboard for blood supply and service health, shipped with the chart.
+- Platform bootstrap script for AKS (kube-prometheus-stack) and a demo data loader.

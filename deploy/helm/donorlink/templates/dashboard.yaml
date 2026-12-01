@@ -1,0 +1,13 @@
+{{- if .Values.monitoring.dashboard.enabled }}
+# Picked up by the Grafana sidecar of kube-prometheus-stack (label grafana_dashboard, any namespace).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-dashboard
+  labels:
+    {{- include "donorlink.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  donorlink.json: |-
+{{ .Files.Get "dashboards/donorlink.json" | indent 4 }}
+{{- end }}

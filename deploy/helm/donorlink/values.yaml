@@ -70,3 +70,6 @@ monitoring:
     release: kube-prometheus-stack
   prometheusRule:
     enabled: true
+  # Grafana dashboard as a labelled ConfigMap (sidecar of kube-prometheus-stack).
+  dashboard:
+    enabled: true

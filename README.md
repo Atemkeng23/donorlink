@@ -91,6 +91,35 @@ Tests run against SQLite. Production uses PostgreSQL through the same SQLAlchemy
 
 The stock gauge is read from the database at scrape time, so every replica reports the same value: queries use `max by (centre, blood_type)`. Routes are labelled with their template and unknown URLs with `unmatched`, which keeps the number of series bounded.
 
+## Deployment (continuous delivery)
+
+`.github/workflows/deploy.yml` deploys to AKS:
+
+- **automatically** after a green CI run on `main`, when the repository variable `DEPLOY_ENABLED` is `true` (it is switched off when the cluster is destroyed);
+- **manually** for any image tag already published, which is also how a rollback is done.
+
+Each run:
+
+1. verifies the cosign signature of the image: only images signed by the CI of this repository on `main` can be deployed;
+2. logs in to Azure with OIDC as the deploy identity (no stored secret), in the protected `production` environment;
+3. gets an Entra ID kubeconfig with kubelogin;
+4. creates the database secret on the first deploy only (random, never printed);
+5. runs `helm upgrade --install --rollback-on-failure --wait`, so a failed release is rolled back automatically;
+6. runs `scripts/smoke-test.sh` through the API server.
+
+The LoadBalancer only accepts the CIDR ranges of the `ALLOWED_CIDRS` variable.
+
+One-time platform setup after `terraform apply`, run by the operator: `bash scripts/bootstrap-aks.sh` (kube-prometheus-stack and the application namespace). The deploy identity has no right outside the `donorlink` namespace, so cluster-wide components are installed here.
+
+## Observability
+
+The chart ships a Grafana dashboard (`deploy/helm/donorlink/dashboards/donorlink.json`) as a labelled ConfigMap, picked up by the Grafana sidecar:
+
+- **Blood supply**: units in stock per blood type with red (≤ 3), orange (≤ 10) and green thresholds, blood types in critical stock, donations and units sent to hospitals per hour, refused bookings.
+- **Service health**: pods up, availability and latency SLIs against their targets, and the RED panels (rate by route, 5xx ratio, p50 and p95 latency).
+
+`scripts/demo-data.py` loads realistic data: three Italian hospital blood centres, 120 donors following the European blood type distribution, donations, units sent to hospitals and bookings refused by the 56-day rule.
+
 ## Kubernetes
 
 The Helm chart in `deploy/helm/donorlink` installs the whole application:
