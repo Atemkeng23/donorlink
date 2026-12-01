@@ -50,6 +50,11 @@ resource "azurerm_kubernetes_cluster" "this" {
     node_count                  = var.node_count
     os_disk_size_gb             = 64
     temporary_name_for_rotation = "tmpsystem"
+
+    # Azure's default, declared so that the plan has no drift.
+    upgrade_settings {
+      max_surge = "10%"
+    }
   }
 
   identity {
@@ -89,7 +94,7 @@ resource "azurerm_federated_identity_credential" "github_production" {
   audience                  = ["api://AzureADTokenExchange"]
   issuer                    = "https://token.actions.githubusercontent.com"
   # Only jobs of this repository running in the protected "production" environment.
-  subject = "repo:${var.github_repository}:environment:${var.github_environment}"
+  subject = "repo:${var.github_oidc_repository}:environment:${var.github_environment}"
 }
 
 # Least privilege: fetch the kubeconfig, and administer the application namespace only.
