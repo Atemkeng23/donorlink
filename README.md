@@ -59,7 +59,7 @@ flowchart LR
 | 4 | Terraform: AKS with Entra ID only, Cilium, OIDC deploy identity with least privilege, remote state | [terraform apply](docs/evidence/04-terraform-apply.log) |
 | 5 | Continuous delivery from GitHub Actions: signature gate, OIDC login, Helm with automatic rollback, smoke test | [run on AKS](docs/img/deploy-workflow-aks.png) |
 | 6 | Observability: Grafana dashboard (blood supply, RED, SLOs), stock and service alerts firing on AKS | [AKS deployment, alerts, NetworkPolicy test](docs/evidence/05-aks-deployment.log) |
-| 7 | Jenkins pipeline with the same quality gates, for the local Jenkins lab | [Jenkinsfile](Jenkinsfile) |
+| 7 | Jenkins pipeline with the same quality gates, for the local Jenkins lab | [build #1 in Jenkins](docs/img/jenkins-donorlink-stages.png) |
 | 8 | Release v1.0.0, then `terraform destroy` | [terraform destroy](docs/evidence/06-terraform-destroy.log) |
 
 ### The demo on AKS
@@ -204,7 +204,9 @@ Each alert links to its section of the [runbook](docs/runbook.md): impact for do
 
 ## Jenkins
 
-The [Jenkinsfile](Jenkinsfile) runs the same gates in the local lab [jenkins-docker-setup](https://github.com/Atemkeng23/jenkins-docker-setup): lint and tests, chart and rule validation, image build, Trivy, and a smoke test against PostgreSQL on a private Docker network created for each build. Every stage was replayed inside the Jenkins container.
+The [Jenkinsfile](Jenkinsfile) runs the same gates in the local lab [jenkins-docker-setup](https://github.com/Atemkeng23/jenkins-docker-setup): lint and tests, chart and rule validation, image build, Trivy, and a smoke test against PostgreSQL on a private Docker network created for each build. Build #1 of the `donorlink` job on `main`: 18 tests, 24 valid resources, 9 rules, 0 HIGH or CRITICAL vulnerability, smoke test passed.
+
+![DonorLink pipeline in Jenkins](docs/img/jenkins-donorlink-stages.png)
 
 ## What went wrong, and what it taught
 
