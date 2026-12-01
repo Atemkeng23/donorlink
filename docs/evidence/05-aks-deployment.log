@@ -1,0 +1,59 @@
+# DonorLink on AKS (aks-donorlink-prod, swedencentral), 2026-12-01
+
+$ kubectl get nodes
+NAME                             STATUS   VERSION   OS
+aks-system-42078101-vmss000000   Ready    v1.36.5   Ubuntu 24.04.5 LTS
+aks-system-42078101-vmss000001   Ready    v1.36.5   Ubuntu 24.04.5 LTS
+
+$ helm -n donorlink history donorlink   (deployed by GitHub Actions, Deploy #4)
+REVISION	UPDATED                 	STATUS  	CHART          	APP VERSION	DESCRIPTION     
+1       	Tue Dec  1 02:52:58 2026	deployed	donorlink-1.0.0	1.0.0      	Install complete
+
+$ kubectl -n donorlink get pods,svc,hpa,pvc
+NAME                                READY   STATUS    RESTARTS     AGE
+pod/donorlink-api-94fb765bf-68zcx   1/1     Running   0            8h
+pod/donorlink-api-94fb765bf-swwjs   1/1     Running   1 (8h ago)   8h
+pod/donorlink-db-0                  1/1     Running   0            8h
+
+NAME                                                REFERENCE                  TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/donorlink-api   Deployment/donorlink-api   cpu: 6%/70%   2         3         2          8h
+
+NAME                                        STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/data-donorlink-db-0   Bound    pvc-ea6775a0-e7fa-4c65-af83-b9f40a2c35d6   2Gi        RWO            managed-csi    <unset>                 8h
+NAME            TYPE           PORTS   SOURCE_RANGES
+donorlink-api   LoadBalancer   80      [<operator IP>/32]
+donorlink-db    ClusterIP      5432    <none>
+
+$ bash scripts/smoke-test.sh http://<load balancer IP>   (from the operator PC, through the restricted LoadBalancer)
+Smoke test against http://<load balancer IP>
+ok   GET /ready (200)
+ok   create centre (201)
+ok   create donor (201)
+ok   first donation (201)
+ok   stock after donation (1)
+ok   second donation same day refused (409)
+ok   issue more than the stock refused (409)
+ok   issue one unit (200)
+ok   stock metric exposed
+Smoke test passed
+
+$ python scripts/demo-data.py http://<load balancer IP>
+centre MI-NIGUARDA: 201
+centre TO-MOLINETTE: 201
+centre RM-GEMELLI: 201
+donors: 120, donations: 120
+units issued to hospitals: 24
+bookings refused (56-day rule): 10/10
+MI-NIGUARDA stock: {'O-': 2, 'O+': 13, 'A-': 6, 'A+': 15, 'B-': 1, 'B+': 5, 'AB-': 1, 'AB+': 2}
+
+NetworkPolicy check (Cilium), busybox pod in the default namespace:
+api from default namespace: ALLOWED
+database from default namespace: BLOCKED
+database from the API pod: ALLOWED
+
+Prometheus:
+target donorlink-api-94fb765bf-swwjs up
+target donorlink-api-94fb765bf-68zcx up
+alert DonorLinkStockCritical firing: 29
+alert DonorLinkStockLow firing: 1
+alert DonorLinkStockLow pending: 3

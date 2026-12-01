@@ -1,0 +1,13 @@
+$ terraform destroy   (infra/terraform, right after the demo)
+azurerm_role_assignment.deployer_namespace_admin: Destruction complete after 3s
+azurerm_federated_identity_credential.github_production: Destruction complete after 3s
+azurerm_role_assignment.operator_cluster_admin: Destruction complete after 3s
+azurerm_role_assignment.deployer_cluster_user: Destruction complete after 4s
+azurerm_user_assigned_identity.deployer: Destruction complete after 8s
+azurerm_kubernetes_cluster.this: Destruction complete after 3m56s
+azurerm_resource_group.this: Destruction complete after 27s
+Destroy complete! Resources: 7 destroyed.
+
+$ az group list --query "[].name"   (after destroy)
+rg-tfstate          # Terraform state, kept on purpose
+NetworkWatcherRG    # created by Azure, existed before the project
