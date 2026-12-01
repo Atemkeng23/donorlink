@@ -1,0 +1,117 @@
+name: Deploy
+
+# Continuous deployment to AKS:
+# - automatically after a green CI run on main, when the DEPLOY_ENABLED variable is "true"
+#   (the cluster only exists during demos, so the variable is switched off after terraform destroy);
+# - manually, for any image tag already published by CI (also used to roll back).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Image tag to deploy (short commit SHA published by CI)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/atemkeng23/donorlink
+  NAMESPACE: donorlink
+
+jobs:
+  deploy:
+    name: Deploy to AKS
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && vars.DEPLOY_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    permissions:
+      contents: read
+      id-token: write # OIDC login to Azure, no stored secret
+    steps:
+      - name: Select the image tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then tag="$INPUT_TAG"; else tag="${RUN_SHA::7}"; fi
+          if ! [[ "$tag" =~ ^[0-9a-f]{7}$ ]]; then echo "Invalid tag: $tag"; exit 1; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Deploy the chart of the same commit as the image when it comes from CI.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Verify the image signature (supply chain gate)
+        run: |
+          cosign verify "$IMAGE:${{ steps.tag.outputs.tag }}" \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/.github/workflows/ci.yml@refs/heads/main$" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "Signature verified for $IMAGE:${{ steps.tag.outputs.tag }}"
+
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: azure/use-kubelogin@0ce7c36141aa27d4934872cf00b0120804c98a29 # v1.3
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.2
+
+      - name: Get cluster credentials (Entra ID, no admin kubeconfig)
+        run: |
+          az aks get-credentials -g "${{ vars.AKS_RESOURCE_GROUP }}" -n "${{ vars.AKS_CLUSTER_NAME }}" --overwrite-existing
+          kubelogin convert-kubeconfig -l azurecli
+
+      - name: Create the database secret on first deploy
+        run: |
+          if ! kubectl -n "$NAMESPACE" get secret donorlink-db > /dev/null 2>&1; then
+            kubectl -n "$NAMESPACE" create secret generic donorlink-db \
+              --from-literal=password="$(openssl rand -hex 24)"
+            echo "Database secret created"
+          fi
+
+      - name: Helm upgrade (rolls back automatically on failure)
+        env:
+          ALLOWED_CIDRS: ${{ vars.ALLOWED_CIDRS }}
+        run: |
+          echo "::add-mask::$ALLOWED_CIDRS"
+          ranges=$(jq -cn --arg r "$ALLOWED_CIDRS" '$r | split(",") | map(select(length > 0))')
+          helm upgrade --install donorlink deploy/helm/donorlink -n "$NAMESPACE" \
+            -f deploy/helm/values-aks.yaml \
+            --set image.tag="${{ steps.tag.outputs.tag }}" \
+            --set-json "service.loadBalancerSourceRanges=$ranges" \
+            --rollback-on-failure --wait --timeout 10m
+          kubectl -n "$NAMESPACE" get pods -o wide
+
+      - name: Smoke test through the API server
+        run: |
+          kubectl -n "$NAMESPACE" port-forward svc/donorlink-api 18000:80 > /dev/null 2>&1 &
+          sleep 3
+          bash scripts/smoke-test.sh http://127.0.0.1:18000
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Deployment"
+            echo "- Image: \`$IMAGE:${{ steps.tag.outputs.tag }}\` (signature verified)"
+            echo "- Helm revision: $(helm -n "$NAMESPACE" history donorlink --max 1 -o json | jq -r '.[0] | "\(.revision) (\(.status))"')"
+          } >> "$GITHUB_STEP_SUMMARY"
