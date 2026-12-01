@@ -20,3 +20,11 @@ def test_unknown_urls_are_grouped(client):
     body = client.get("/metrics").text
     assert 'route="unmatched"' in body
     assert "12345" not in body
+
+
+def test_labelled_counters_start_at_zero(client):
+    body = client.get("/metrics").text
+    for blood_type in ("O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"):
+        assert f'donorlink_donations_total{{blood_type="{blood_type}"}}' in body
+        assert f'donorlink_units_issued_total{{blood_type="{blood_type}"}}' in body
+    assert 'donorlink_appointments_rejected_total{reason="not_eligible"}' in body
