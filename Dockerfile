@@ -1,5 +1,5 @@
 # python:3.12.16-slim, pinned by digest. Dependabot proposes updates.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 
 LABEL org.opencontainers.image.source="https://github.com/Atemkeng23/donorlink" \
       org.opencontainers.image.description="DonorLink API: blood donation centres, donors, appointments and stock" \
